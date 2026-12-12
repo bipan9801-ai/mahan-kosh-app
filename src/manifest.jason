@@ -1,0 +1,18 @@
+{
+  "name": "Mahan Kosh — Punjabi Dictionary",
+  "short_name": "Mahan Kosh",
+  "description": "Bhai Kahn Singh Nabha's Gur Shabad Ratnakar Mahan Kosh with English transliteration and meanings.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#1e3a5f",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
