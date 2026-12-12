@@ -1,0 +1,12 @@
+{
+  "name": "mahan-kosh-pwa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-data.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
