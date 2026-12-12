@@ -1,4 +1,4 @@
-// --- Mahan Kosh PWA Client ---
+// --- Mahan Kosh Modern PWA Client ---
 const ABBREVIATIONS = {
   'ਸੰ.': 'Sanskrit (ਸੰਸਕ੍ਰਿਤ)',
   'ਫ਼ਾ.': 'Persian (ਫ਼ਾਰਸੀ)',
@@ -19,6 +19,17 @@ const ABBREVIATIONS = {
   'ਦੇ.': 'See also (ਦੇਖੋ)'
 };
 
+const CLASSIC_WORDS = ['ਸ਼ਬਦ', 'ਅਕਾਲ', 'ਹੁਕਮ', 'ਗੁਰੂ', 'ਸੱਚ', 'ਨਾਨਕ', 'ਸੇਵਾ', 'ਸਿਮਰਨ', 'ਖ਼ਾਲਸਾ', 'ਅੰਮ੍ਰਿਤ'];
+
+const KBD_KEYS = [
+  'ੳ','ਅ','ੲ','ਸ','ਹ','ਕ','ਖ','ਗ','ਘ',
+  'ਚ','ਛ','ਜ','ਝ','ਟ','ਠ','ਡ','ਢ','ਣ',
+  'ਤ','ਥ','ਦ','ਧ','ਨ','ਪ','ਫ','ਬ','ਭ',
+  'ਮ','ਯ','ਰ','ਲ','ਵ','ੜ','ਸ਼','ਜ਼','ਫ਼',
+  'ਾ','ਿ','ੀ','ੁ','ੂ','ੇ','ੈ','ੋ','ੌ',
+  'ੰ','ਂ','ੱ','਼'
+];
+
 const state = {
   index: [],
   byId: new Map(),
@@ -33,6 +44,7 @@ const state = {
   currentEntry: null,
   bookmarks: JSON.parse(localStorage.getItem('mk_bookmarks') || '[]'),
   recent: JSON.parse(localStorage.getItem('mk_recent') || '[]'),
+  fontScale: Number(localStorage.getItem('mk_scale') || '1'),
   deferredPrompt: null
 };
 
@@ -40,9 +52,7 @@ const $ = (id) => document.getElementById(id);
 
 function bucketForId(id) {
   let h = 0;
-  for (let i = 0; i < id.length; i++) {
-    h = ((h << 5) - h + id.charCodeAt(i)) | 0;
-  }
+  for (let i = 0; i < id.length; i++) h = ((h << 5) - h + id.charCodeAt(i)) | 0;
   return (h >>> 0) % 64;
 }
 
@@ -58,21 +68,13 @@ function normalizeRoman(s) {
   return (s || '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
-    .replace(/aa/g, 'a')
-    .replace(/ee/g, 'i')
-    .replace(/oo/g, 'u')
-    .replace(/ph/g, 'f')
-    .replace(/sh/g, 's')
-    .replace(/w/g, 'v')
-    .replace(/q/g, 'k')
+    .replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u')
+    .replace(/ph/g, 'f').replace(/sh/g, 's').replace(/w/g, 'v').replace(/q/g, 'k')
     .replace(/(.)\1+/g, '$1');
 }
 
 function escapeHtml(s) {
-  return (s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 const IND_VOWELS = { 'ਅ':'a','ਆ':'aa','ਇ':'i','ਈ':'ee','ਉ':'u','ਊ':'oo','ਏ':'e','ਐ':'ai','ਓ':'o','ਔ':'au' };
@@ -89,8 +91,7 @@ const LABIALS = new Set(['ਪ','ਫ','ਬ','ਭ','ਮ']);
 function transliterateGurmukhi(text) {
   return (text || '').replace(/[\u0A00-\u0A7F]+/g, (word) => {
     const chars = Array.from(word.normalize('NFC'));
-    let out = '';
-    let dbl = false;
+    let out = '', dbl = false;
     for (let i = 0; i < chars.length; i++) {
       const ch = chars[i], next = chars[i + 1];
       if (ch === 'ੳ' || ch === 'ਅ' || ch === 'ੲ') {
@@ -127,7 +128,12 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+}
+
+function applyFontScale() {
+  document.documentElement.style.setProperty('--reading-scale', String(state.fontScale));
+  localStorage.setItem('mk_scale', String(state.fontScale));
 }
 
 async function initData() {
@@ -140,27 +146,25 @@ async function initData() {
     const raw = await idxRes.json();
 
     state.index = raw.map(([id, hw, ro, letter]) => {
-      const item = {
-        id, hw, ro, letter,
-        stripped: stripGurmukhi(hw),
-        roNorm: normalizeRoman(ro)
-      };
+      const item = { id, hw, ro, letter, stripped: stripGurmukhi(hw), roNorm: normalizeRoman(ro) };
       state.byId.set(id, item);
       if (!state.byWord.has(hw)) state.byWord.set(hw, id);
       return item;
     });
 
     $('loadingBanner').classList.add('hidden');
+    $('dictStats').textContent = `📚 ${state.index.length.toLocaleString()} entries · Gurmukhi & English`;
+    $('dictStats').classList.remove('hidden');
+
     renderWordOfTheDay();
+    renderPopularWords();
     renderRecent();
     renderPaintiGrid();
     renderBookmarks();
     renderAbbrGuide();
 
     const match = location.hash.match(/entry=([^&]+)/);
-    if (match && state.byId.has(match[1])) {
-      openEntry(match[1], false);
-    }
+    if (match && state.byId.has(match[1])) openEntry(match[1], false);
   } catch (err) {
     $('loadingBanner').textContent = 'Could not load dictionary data. Please refresh when online.';
     console.error(err);
@@ -219,7 +223,7 @@ function runSearch(query) {
 
   $('resultsCount').textContent =
     scored.length > 60
-      ? `Showing top 60 of ${scored.length.toLocaleString()} matches`
+      ? `Top 60 of ${scored.length.toLocaleString()} matches`
       : `${scored.length} ${scored.length === 1 ? 'match' : 'matches'}`;
 
   renderEntryList($('resultsList'), top, 'No matching words found. Try a shorter spelling.');
@@ -256,15 +260,18 @@ async function openEntry(id, pushHistory = true) {
     state.historyStack.push(state.currentEntry.id);
   }
 
+  $('gurKeyboard').classList.add('hidden');
+  $('kbdToggleBtn').classList.remove('active');
+
   showOnlyView('detailView');
   $('detailWord').textContent = meta.hw;
   $('detailRoman').textContent = meta.ro;
-  $('detailMeta').textContent = 'Loading full entry...';
+  $('detailMeta').textContent = 'Loading entry...';
   $('detailGurmukhi').textContent = '';
   $('detailEnglishSection').classList.add('hidden');
   $('detailTranslitSection').classList.add('hidden');
   $('detailRefsSection').classList.add('hidden');
-  $('translitToggle').textContent = 'Show English Transliteration';
+  $('translitToggle').textContent = 'English Transliteration';
 
   const detail = await fetchEntryDetail(id);
   if (!detail) return;
@@ -277,7 +284,7 @@ async function openEntry(id, pushHistory = true) {
   const metaParts = [];
   if (detail.v) metaParts.push(`Vol. ${detail.v}`);
   if (detail.p) metaParts.push(`Page ${detail.p}`);
-  $('detailMeta').textContent = metaParts.join(' · ') || 'Gur Shabad Ratnakar Mahan Kosh';
+  $('detailMeta').textContent = metaParts.join(' · ') || 'Mahan Kosh · 1930';
 
   if (detail.e) {
     $('detailEnglish').textContent = detail.e;
@@ -308,8 +315,7 @@ function formatGurmukhiHtml(text) {
   let html = escapeHtml(text);
   const abbrKeys = Object.keys(ABBREVIATIONS).sort((a, b) => b.length - a.length);
   const pattern = new RegExp(`(${abbrKeys.map((k) => k.replace(/\./g, '\\.')).join('|')})`, 'g');
-  html = html.replace(pattern, (m) => `<span class="abbr-tag" data-abbr="${m}">${m}</span>`);
-  return html;
+  return html.replace(pattern, (m) => `<span class="abbr-tag" data-abbr="${m}">${m}</span>`);
 }
 
 function extractCrossRefs(text, currentHw) {
@@ -338,11 +344,67 @@ function renderWordOfTheDay() {
   const card = $('wotdCard');
   card.innerHTML = `
     <div class="wotd-label">Word of the Day</div>
-    <div class="entry-gur">${escapeHtml(pick.hw)}</div>
-    <div class="entry-ro">${escapeHtml(pick.ro)} — Tap to read entry ›</div>
+    <div class="wotd-word">${escapeHtml(pick.hw)}</div>
+    <div class="wotd-ro">${escapeHtml(pick.ro)}</div>
+    <div class="wotd-cta">Read full entry →</div>
   `;
   card.onclick = () => openEntry(pick.id);
   card.classList.remove('hidden');
+}
+
+function renderPopularWords() {
+  const list = $('popularList');
+  list.innerHTML = '';
+  for (const w of CLASSIC_WORDS) {
+    let id = state.byWord.get(w);
+    if (!id) {
+      const st = stripGurmukhi(w);
+      const found = state.index.find((e) => e.stripped === st);
+      if (found) id = found.id;
+    }
+    if (!id) continue;
+    const item = state.byId.get(id);
+    const btn = document.createElement('button');
+    btn.className = 'chip';
+    btn.textContent = `${item.hw} · ${item.ro}`;
+    btn.addEventListener('click', () => openEntry(item.id));
+    list.appendChild(btn);
+  }
+}
+
+function buildGurmukhiKeyboard() {
+  const kbd = $('gurKeyboard');
+  kbd.innerHTML = '';
+  for (const ch of KBD_KEYS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'kbd-key';
+    btn.textContent = ch;
+    btn.addEventListener('click', () => {
+      $('searchInput').value += ch;
+      runSearch($('searchInput').value);
+    });
+    kbd.appendChild(btn);
+  }
+  const space = document.createElement('button');
+  space.type = 'button';
+  space.className = 'kbd-key wide';
+  space.textContent = 'Space';
+  space.addEventListener('click', () => {
+    $('searchInput').value += ' ';
+    runSearch($('searchInput').value);
+  });
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'kbd-key wide';
+  del.textContent = '⌫ Del';
+  del.addEventListener('click', () => {
+    const chars = Array.from($('searchInput').value);
+    chars.pop();
+    $('searchInput').value = chars.join('');
+    runSearch($('searchInput').value);
+  });
+  kbd.append(space, del);
 }
 
 function saveRecent(id) {
@@ -373,7 +435,7 @@ function toggleBookmark() {
     showToast('Removed from Saved Words');
   } else {
     state.bookmarks = [id, ...state.bookmarks];
-    showToast('Saved to bookmarks');
+    showToast('Saved to your list ★');
   }
   localStorage.setItem('mk_bookmarks', JSON.stringify(state.bookmarks));
   updateBookmarkIcon();
@@ -387,6 +449,9 @@ function updateBookmarkIcon() {
 
 function renderBookmarks() {
   const items = state.bookmarks.map((id) => state.byId.get(id)).filter(Boolean);
+  $('bookmarksSub').textContent = items.length
+    ? `${items.length} saved ${items.length === 1 ? 'word' : 'words'}`
+    : 'Your personal study list';
   renderEntryList($('bookmarksList'), items, 'No saved words yet. Tap ☆ on any entry to bookmark it.');
 }
 
@@ -405,13 +470,11 @@ function renderPaintiGrid() {
 
 function selectLetter(ch) {
   state.selectedLetter = ch;
-  for (const btn of $('paintiGrid').children) {
-    btn.classList.toggle('active', btn.textContent === ch);
-  }
+  for (const btn of $('paintiGrid').children) btn.classList.toggle('active', btn.textContent === ch);
   state.browseMatches = state.index.filter((e) => e.letter === ch);
   state.browseShown = 0;
   $('browseList').innerHTML = '';
-  $('browseHeader').textContent = `${ch} — ${state.browseMatches.length.toLocaleString()} words`;
+  $('browseHeader').textContent = `${ch} · ${state.browseMatches.length.toLocaleString()} words`;
   loadMoreBrowse();
 }
 
@@ -437,8 +500,7 @@ function loadMoreBrowse() {
 }
 
 function renderAbbrGuide() {
-  const el = $('abbrGuideList');
-  el.innerHTML = Object.entries(ABBREVIATIONS)
+  $('abbrGuideList').innerHTML = Object.entries(ABBREVIATIONS)
     .map(([k, v]) => `<div class="abbr-item"><strong>${k}</strong> — ${v}</div>`)
     .join('');
 }
@@ -453,13 +515,17 @@ function switchTab(tab, clearHash = true) {
   state.activeTab = tab;
   state.historyStack = [];
   if (clearHash && location.hash) history.replaceState(null, '', '/');
-  for (const el of document.querySelectorAll('.tab')) {
+  for (const el of document.querySelectorAll('.nav-item')) {
     el.classList.toggle('active', el.dataset.tab === tab);
   }
   showOnlyView(`${tab}View`);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function initEvents() {
+  applyFontScale();
+  buildGurmukhiKeyboard();
+
   let debounce = null;
   $('searchInput').addEventListener('input', (e) => {
     clearTimeout(debounce);
@@ -472,22 +538,34 @@ function initEvents() {
     $('searchInput').focus();
   });
 
+  $('kbdToggleBtn').addEventListener('click', () => {
+    const hidden = $('gurKeyboard').classList.toggle('hidden');
+    $('kbdToggleBtn').classList.toggle('active', !hidden);
+  });
+
   $('brandBtn').addEventListener('click', () => {
     $('searchInput').value = '';
     runSearch('');
     switchTab('search');
   });
 
-  for (const tabBtn of document.querySelectorAll('.tab')) {
-    tabBtn.addEventListener('click', () => switchTab(tabBtn.dataset.tab));
+  for (const navBtn of document.querySelectorAll('.nav-item')) {
+    navBtn.addEventListener('click', () => switchTab(navBtn.dataset.tab));
   }
 
   $('backBtn').addEventListener('click', () => {
-    if (state.historyStack.length) {
-      openEntry(state.historyStack.pop(), false);
-    } else {
-      switchTab(state.activeTab);
-    }
+    if (state.historyStack.length) openEntry(state.historyStack.pop(), false);
+    else switchTab(state.activeTab);
+  });
+
+  $('fontDecBtn').addEventListener('click', () => {
+    state.fontScale = Math.max(0.85, Number((state.fontScale - 0.1).toFixed(2)));
+    applyFontScale();
+  });
+
+  $('fontIncBtn').addEventListener('click', () => {
+    state.fontScale = Math.min(1.45, Number((state.fontScale + 0.1).toFixed(2)));
+    applyFontScale();
   });
 
   $('bookmarkBtn').addEventListener('click', toggleBookmark);
@@ -506,57 +584,15 @@ function initEvents() {
   $('translitToggle').addEventListener('click', () => {
     const box = $('detailTranslitSection');
     const isHidden = box.classList.toggle('hidden');
-    $('translitToggle').textContent = isHidden
-      ? 'Show English Transliteration'
-      : 'Hide English Transliteration';
+    $('translitToggle').textContent = isHidden ? 'English Transliteration' : 'Hide Transliteration';
   });
 
   $('detailGurmukhi').addEventListener('click', (e) => {
     const tag = e.target.closest('.abbr-tag');
-    if (tag) {
-      const key = tag.dataset.abbr;
-      showToast(`${key} = ${ABBREVIATIONS[key]}`);
-    }
+    if (tag) showToast(`${tag.dataset.abbr} = ${ABBREVIATIONS[tag.dataset.abbr]}`);
   });
 
   $('clearRecentBtn').addEventListener('click', () => {
     state.recent = [];
     localStorage.removeItem('mk_recent');
-    renderRecent();
-  });
-
-  $('loadMoreBtn').addEventListener('click', loadMoreBrowse);
-
-  const savedTheme = localStorage.getItem('mk_theme') ||
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = savedTheme;
-  $('themeBtn').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
-
-  $('themeBtn').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('mk_theme', next);
-    $('themeBtn').textContent = next === 'dark' ? '☀️' : '🌙';
-  });
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    state.deferredPrompt = e;
-    $('installBtn').classList.remove('hidden');
-  });
-
-  $('installBtn').addEventListener('click', async () => {
-    if (!state.deferredPrompt) return;
-    state.deferredPrompt.prompt();
-    await state.deferredPrompt.userChoice;
-    state.deferredPrompt = null;
-    $('installBtn').classList.add('hidden');
-  });
-
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  }
-}
-
-initEvents();
-initData();
+    rend
