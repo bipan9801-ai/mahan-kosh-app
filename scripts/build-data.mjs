@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const DIST = path.resolve('dist');
+const DIST = path.resolve('public');
 const DATA_DIR = path.join(DIST, 'data');
 const BUCKET_DIR = path.join(DATA_DIR, 'buckets');
 const GH_HEADERS = { 'User-Agent': 'mahan-kosh-pwa-builder' };
